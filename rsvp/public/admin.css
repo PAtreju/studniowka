@@ -119,6 +119,7 @@ th[aria-sort] { padding: 0; }
   td.c-name::before, td.c-act::before { content: none; }
   td.c-act { padding-top: 10px; }
   .gmsg { max-width: none; }
+  td.nomsg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 .bulk-row { margin-top: 10px; }

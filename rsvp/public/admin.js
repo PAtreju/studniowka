@@ -230,7 +230,7 @@
       el('td', { class: 'c-name' }, [el('div', { class: 'gname', text: g.name }), el('div', { class: 'gmail', text: g.email || 'brak e-maila' })]),
       el('td', { 'data-l': 'Status' }, [el('span', { class: 'badge st-' + g.status, text: label })]),
       el('td', { 'data-l': 'Osoba towarzysząca', class: g.plusOneAllowed ? '' : 'mut', text: plusTxt || (g.plusOneAllowed ? '' : 'niedozwolona') }),
-      el('td', { 'data-l': 'Wiadomość', class: 'gmsg', hidden: !g.message, text: g.message }),
+      el('td', { 'data-l': 'Wiadomość', class: 'gmsg' + (g.message ? '' : ' nomsg'), text: g.message }),
       el('td', { 'data-l': 'Odpowiedź', class: 'small', text: fmt(g.respondedAt) || 'brak' }),
       el('td', { 'data-l': 'Link otwarty', class: 'small', text: fmt(g.openedAt) || 'jeszcze nie' }),
       el('td', { class: 'c-act' }, [el('div', { class: 'acts' }, [
