@@ -112,14 +112,17 @@ function createApp(opts = {}) {
   app.post('/api/r/:token', noStore, (req, res) => {
     const g = lookup(req, res);
     if (!g) return;
-    if (deadlinePassed()) return res.status(403).json({ error: 'deadline', message: 'Termin odpowiedzi minął. Napisz do organizatora.' });
     const b = req.body || {};
+    // after the deadline only a first answer gets through, and only with an apology (lateAck)
+    const late = deadlinePassed();
+    if (late && !(g.status === 'pending' && b.lateAck === true)) return res.status(403).json({ error: 'deadline', message: 'Termin odpowiedzi minął. Napisz do organizatora.' });
     if (b.status !== 'yes' && b.status !== 'no') return res.status(400).json({ error: 'bad_status', message: 'Wybierz „Będę” albo „Nie dam rady”.' });
     g.status = b.status;
     g.plusOne = b.status === 'yes' && g.plusOneAllowed && b.plusOne === true;
     g.plusOneName = g.plusOne ? str(b.plusOneName, 100) : '';
     g.message = str(b.message, 500);
     g.respondedAt = new Date(now()).toISOString();
+    if (late) g.lateAt = g.respondedAt;
     if (!g.openedAt) g.openedAt = g.respondedAt;
     store.save();
     res.json(guestPayload(g));
@@ -237,7 +240,7 @@ function createApp(opts = {}) {
   admin.post('/guests/:id/reset', (req, res) => {
     const g = store.byId(req.params.id);
     if (!g) return res.status(404).json({ error: 'Nie znaleziono gościa.' });
-    Object.assign(g, { status: 'pending', plusOne: false, plusOneName: '', message: '', respondedAt: null });
+    Object.assign(g, { status: 'pending', plusOne: false, plusOneName: '', message: '', respondedAt: null, lateAt: null });
     store.save();
     res.json({ guest: adminGuest(g, req) });
   });

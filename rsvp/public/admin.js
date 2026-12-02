@@ -228,7 +228,7 @@
     var plusTxt = !g.plusOneAllowed ? '' : (g.plusOne ? (g.plusOneName || 'tak, bez imienia') : 'może, nie zgłosił');
     return el('tr', {}, [
       el('td', { class: 'c-name' }, [el('div', { class: 'gname', text: g.name }), el('div', { class: 'gmail', text: g.email || 'brak e-maila' })]),
-      el('td', { 'data-l': 'Status' }, [el('span', { class: 'badge st-' + g.status, text: label })]),
+      el('td', { 'data-l': 'Status' }, [el('span', { class: 'badge st-' + g.status, text: label }), g.lateAt ? el('span', { class: 'late-tag', title: 'Odpowiedź po terminie, z przeprosinami', text: 'po terminie' }) : null]),
       el('td', { 'data-l': 'Osoba towarzysząca', class: g.plusOneAllowed ? '' : 'mut', text: plusTxt || (g.plusOneAllowed ? '' : 'niedozwolona') }),
       el('td', { 'data-l': 'Wiadomość', class: 'gmsg' + (g.message ? '' : ' nomsg'), text: g.message }),
       el('td', { 'data-l': 'Odpowiedź', class: 'small', text: fmt(g.respondedAt) || 'brak' }),

@@ -135,6 +135,25 @@ test('deadline enforcement', async (t) => {
   r = await h.call('GET', `/api/r/${g.token}`, undefined, { anon: true });
   assert.equal(r.json.deadlinePassed, true);
   assert.equal(r.json.guest.status, 'yes');
+  // an answered guest cannot change it late, even with an apology
+  r = await h.call('POST', `/api/r/${g.token}`, { status: 'no', lateAck: true }, { anon: true });
+  assert.equal(r.status, 403);
+  clock = Date.parse('2027-01-10T12:00:00Z');
+});
+
+test('late first answer needs an apology', async (t) => {
+  const { h, g } = await withGuest(t);
+  await h.call('PUT', '/api/admin/settings', { title: 'S', deadline: '2027-01-10T14:00' });
+  clock = Date.parse('2027-01-10T13:30:00Z');
+  let r = await h.call('POST', `/api/r/${g.token}`, { status: 'yes' }, { anon: true });
+  assert.equal(r.status, 403);
+  r = await h.call('POST', `/api/r/${g.token}`, { status: 'yes', lateAck: true }, { anon: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.guest.status, 'yes');
+  r = await h.call('GET', '/api/admin/state');
+  assert.ok(r.json.guests.find((x) => x.id === g.id).lateAt);
+  r = await h.call('POST', `/api/r/${g.token}`, { status: 'no', lateAck: true }, { anon: true });
+  assert.equal(r.status, 403);
   clock = Date.parse('2027-01-10T12:00:00Z');
 });
 

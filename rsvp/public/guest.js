@@ -6,6 +6,7 @@
   var data = null;
   var editing = false;
   var justConfirmed = false;
+  var lateOk = false;
   var SVGNS = 'http://www.w3.org/2000/svg';
 
   function el(tag, attrs, kids) {
@@ -136,7 +137,7 @@
       fetch('/api/r/' + encodeURIComponent(token), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: status, plusOne: !!(plus && plus.checked && status === 'yes'), plusOneName: plusName ? plusName.value : '', message: msg.value }),
+        body: JSON.stringify({ lateAck: lateOk, status: status, plusOne: !!(plus && plus.checked && status === 'yes'), plusOneName: plusName ? plusName.value : '', message: msg.value }),
       }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (res) {
           if (!res.ok) {
@@ -159,7 +160,8 @@
     var yes = el('button', { class: 'btn btn-yes', type: 'button', text: 'Będę', onclick: function () { send('yes'); } });
     var no = el('button', { class: 'btn btn-no', type: 'button', text: 'Nie dam rady', onclick: function () { send('no'); } });
     var kids = [];
-    if (ev.deadline) kids.push(el('p', { class: 'deadline', text: 'Prosimy o odpowiedź do ' + fmtDeadline(ev.deadline) + '.' }));
+    if (lateOk) kids.push(el('p', { class: 'deadline', text: 'Przeprosiny przyjęte. Odpowiedź po terminie, ale lepiej późno niż wcale.' }));
+    else if (ev.deadline) kids.push(el('p', { class: 'deadline', text: 'Prosimy o odpowiedź do ' + fmtDeadline(ev.deadline) + '.' }));
     else kids.push(el('p', { class: 'deadline', text: 'Prosimy o odpowiedź.' }));
     kids.push(opts, el('div', { class: 'btns' }, [yes, no]), err);
     if (editing) kids.push(el('button', { class: 'link', type: 'button', text: 'Zostaw bez zmian', onclick: function () { editing = false; render(); } }));
@@ -183,11 +185,58 @@
     return el('div', { class: 'done' }, kids);
   }
 
+  function norm(v) {
+    return String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/[^a-z]/g, '');
+  }
+
+  function grade() {
+    var s = svg('svg', { class: 'grade', viewBox: '0 0 120 110', role: 'img', 'aria-label': 'Ocena: jedynka' });
+    var t = svg('text', { x: 60, y: 80, 'text-anchor': 'middle', 'font-family': "'Bodoni Moda', serif", 'font-size': 78, fill: 'currentColor' });
+    t.textContent = '1';
+    s.appendChild(t);
+    s.appendChild(svg('path', { d: 'M88 22C70 8 30 10 18 34C6 58 22 92 56 96C92 100 112 74 104 46C100 30 88 18 70 14', fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+    return s;
+  }
+
+  function lateGate() {
+    var ev = data.event;
+    var when = ev.deadline ? fmtDeadline(ev.deadline) : '';
+    var input = el('input', { type: 'text', id: 'sorry', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': 'sorry-hint' });
+    var go = el('button', { class: 'btn btn-yes', type: 'submit', text: 'Przyznaję się do błędu', disabled: true });
+    function ok() { return norm(input.value) === 'przepraszamzaspoznienie'; }
+    input.addEventListener('input', function () { go.disabled = !ok(); });
+    var form = el('form', { class: 'sorry', onsubmit: function (e) {
+      e.preventDefault();
+      if (!ok()) return;
+      lateOk = true; render();
+      var h = card.querySelector('.event-title'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+      window.scrollTo(0, 0);
+    } }, [
+      el('label', { class: 'field', for: 'sorry' }, [el('span', { id: 'sorry-hint', text: 'Wpisz: Przepraszam za spóźnienie' }), input]),
+      el('div', { class: 'btns' }, [go]),
+    ]);
+    return [
+      el('p', { class: 'kicker', text: 'Uwaga do dziennika' }),
+      el('h1', { class: 'late-title', text: 'Spóźnienie' }),
+      grade(),
+      el('div', { class: 'late' }, [
+        el('p', { class: 'remark', text: when
+          ? 'Termin odpowiedzi minął ' + when + '. Odpowiedzi nie było.'
+          : 'Termin odpowiedzi minął. Odpowiedzi nie było.' }),
+        el('p', { text: 'Uczniowie od miesięcy planują ten wieczór: salę, menu i miejsca przy stołach. Do ostatniej chwili czekali też na tę odpowiedź.' }),
+        el('p', { text: 'Pracy domowej oddanej po terminie nikt by nie przyjął. Czas uczniów też się liczy.' }),
+        el('p', { class: 'must', text: 'Żeby zobaczyć zaproszenie i odpowiedzieć, trzeba przyznać się do błędu.' }),
+      ]),
+      form,
+    ];
+  }
+
   function render() {
     document.title = 'Zaproszenie: ' + (data.event.title || 'Studniówka');
     var g = data.guest, area;
     if (g.status === 'pending' || editing) {
-      if (data.deadlinePassed) area = el('div', { class: 'done' }, [el('h2', { text: 'Termin odpowiedzi minął' }), el('p', { text: 'Jeśli chcesz dać znać, czy będziesz, napisz bezpośrednio do organizatora.' })]);
+      if (data.deadlinePassed && g.status === 'pending' && !lateOk) { document.title = 'Spóźnienie'; shell(lateGate()); return; }
+      if (data.deadlinePassed && !lateOk) area = el('div', { class: 'done' }, [el('h2', { text: 'Termin odpowiedzi minął' }), el('p', { text: 'Jeśli chcesz dać znać, czy będziesz, napisz bezpośrednio do organizatora.' })]);
       else area = respondArea();
     } else area = doneArea();
     shell(invitation().concat([area]));

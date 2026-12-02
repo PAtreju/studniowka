@@ -134,8 +134,17 @@ details.msg[open] summary::before { content: '\2212'; }
   .btns { grid-template-columns: 1fr 1fr; max-width: 460px; }
   .opts { max-width: 460px; }
 }
+
+.late-title { margin: 6px 0 0; font-family: var(--display); font-weight: 500; font-size: clamp(2.4rem, 11vw, 3.6rem); line-height: 1.05; color: var(--rouge); }
+.grade { display: block; width: 112px; height: 102px; margin: 14px auto 8px; color: var(--rouge); transform: rotate(-6deg); animation: stamp .55s cubic-bezier(.3,1.4,.5,1) .25s both; }
+.late { max-width: 38ch; margin: 0 auto; text-wrap: pretty; }
+.late p { margin: 0 0 10px; color: var(--muted-ink); }
+.late .remark { font-family: var(--display); font-style: italic; font-size: 1.2rem; line-height: 1.35; color: var(--rouge); margin-bottom: 14px; }
+.late .must { color: var(--ink); font-weight: 600; margin-top: 16px; }
+.sorry { max-width: 380px; margin: 18px auto 0; text-align: left; }
+.sorry .btns { margin-top: 14px; grid-template-columns: 1fr; }
 @media (prefers-reduced-motion: reduce) {
-  .card, .seal.stamp { animation: none; }
+  .card, .seal.stamp, .grade { animation: none; }
   .btn, .track, .track::after { transition: none; }
 }
 [hidden] { display: none !important; }
