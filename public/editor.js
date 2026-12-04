@@ -67,6 +67,7 @@
           questions: (z.questions || []).map(function (q) {
             return {
               text: q.text || '',
+              image: q.image || '',
               answers: Array.isArray(q.answers) ? q.answers.slice() : ['', ''],
               correct: typeof q.correct === 'number' ? q.correct : 0,
               time: typeof q.time === 'number' ? q.time : 15
@@ -81,6 +82,7 @@
           questions: (p.questions || []).map(function (q) {
             return {
               text: q.text || '',
+              image: q.image || '',
               optText: (Array.isArray(q.options) ? q.options : []).join('\n'),
               time: typeof q.time === 'number' ? q.time : 30
             };
@@ -100,6 +102,7 @@
           questions: z.questions.map(function (q) {
             return {
               text: q.text.trim(),
+              image: q.image || undefined,
               answers: q.answers.map(function (a) { return a.trim(); }),
               correct: q.correct,
               time: q.time
@@ -112,7 +115,7 @@
           id: p.id,
           title: p.title.trim(),
           questions: p.questions.map(function (q) {
-            return { text: q.text.trim(), options: lines(q.optText), time: q.time };
+            return { text: q.text.trim(), image: q.image || undefined, options: lines(q.optText), time: q.time };
           })
         };
       })
@@ -207,6 +210,89 @@
     }
     if (!hostKey) return askKey(false).then(attempt);
     return attempt();
+  }
+
+  /* ---------- zdjęcia ---------- */
+
+  var MAX_SIDE = 1600; // ekran i telefony nie potrzebują więcej, a sala ściąga to na raz
+
+  // Zdjęcie z telefonu/aparatu bywa kilkunastomegowe: zmniejszamy je w przeglądarce do JPG.
+  // GIF zostaje jak jest (animacja). createImageBitmap, bo CSP nie wpuszcza adresów blob:.
+  function prepareImage(file) {
+    if (file.type === 'image/gif') return Promise.resolve(file);
+    if (typeof createImageBitmap !== 'function') return Promise.resolve(file);
+    return createImageBitmap(file).then(function (bmp) {
+      var scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      var ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; // przezroczyste PNG na białym tle
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(bmp, 0, 0, c.width, c.height);
+      if (bmp.close) bmp.close();
+      return new Promise(function (resolve, reject) {
+        c.toBlob(function (b) { b ? resolve(b) : reject(new Error('encode')); }, 'image/jpeg', 0.85);
+      });
+    });
+  }
+
+  function uploadImage(blob) {
+    function attempt() {
+      return fetch('/api/images', {
+        method: 'POST',
+        headers: { 'x-host-key': hostKey || '', 'Content-Type': blob.type || 'application/octet-stream' },
+        body: blob
+      }).then(function (res) {
+        if (res.status === 401) return askKey(!!hostKey).then(attempt);
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok || !data.name) throw new Error(data.error || 'Nie udało się wysłać zdjęcia.');
+          return data.name;
+        });
+      });
+    }
+    if (!hostKey) return askKey(false).then(attempt);
+    return attempt();
+  }
+
+  function imageField(q, qi) {
+    var wrap = h('div', { class: 'img-row' });
+    var input = h('input', {
+      type: 'file', accept: 'image/*', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true',
+      onchange: function (e) {
+        var file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        btn.disabled = true;
+        btn.textContent = 'Wysyłanie…';
+        setMsg('');
+        prepareImage(file)
+          .catch(function () { throw new Error('Nie udało się wczytać tego zdjęcia. Spróbuj JPG lub PNG.'); })
+          .then(uploadImage)
+          .then(function (name) { q.image = name; render(); onChange(); })
+          .catch(function (err) {
+            setMsg(err.message || 'Nie udało się wysłać zdjęcia.', 'error');
+            btn.disabled = false;
+            btn.textContent = q.image ? 'Zmień zdjęcie' : '+ Dodaj zdjęcie';
+          });
+      }
+    });
+    var btn = h('button', {
+      class: 'btn small', type: 'button', text: q.image ? 'Zmień zdjęcie' : '+ Dodaj zdjęcie',
+      onclick: function () { input.click(); }
+    });
+    if (q.image) {
+      wrap.appendChild(h('img', { class: 'thumb', src: '/images/' + q.image, alt: 'Zdjęcie do pytania ' + (qi + 1) }));
+    }
+    var actions = h('div', { class: 'img-actions' }, [btn, input]);
+    if (q.image) {
+      actions.appendChild(h('button', {
+        class: 'btn small danger', type: 'button', text: 'Usuń zdjęcie',
+        onclick: function () { q.image = ''; render(); onChange(); }
+      }));
+    }
+    wrap.appendChild(actions);
+    return wrap;
   }
 
   /* ---------- rendering ---------- */
@@ -396,6 +482,7 @@
     ]));
 
     box.appendChild(textInput(p + 'text', q.text, 'Treść pytania', function (v) { q.text = v; }, 'Treść pytania ' + (qi + 1)));
+    box.appendChild(imageField(q, qi));
 
     if (isQuiz) {
       var answers = h('div', { class: 'answers', role: 'radiogroup', 'aria-label': 'Odpowiedzi' });

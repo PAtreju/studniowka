@@ -52,15 +52,38 @@ test('serwer: HTTP + pełna runda przez Socket.IO', async (t) => {
   assert.ok((await emit(host, 'host:cmd', { cmd: 'select', type: 'quiz', id: quiz.id })).ok);
   const q = nextState(p1, (s) => s.phase === 'question');
   await emit(host, 'host:cmd', { cmd: 'next' });
-  await q;
+  const shown = (await q).question; // pytania i odpowiedzi są losowane – szukamy po treści
+  const src = quiz.questions.find((x) => x.text === shown.text);
+  const good = shown.options.indexOf(src.answers[src.correct]);
   const revealed = nextState(host, (s) => s.phase === 'reveal');
-  assert.ok((await emit(p1, 'player:answer', quiz.questions[0].correct)).ok);
-  assert.ok((await emit(p2, 'player:answer', (quiz.questions[0].correct + 1) % 2)).ok);
+  assert.ok((await emit(p1, 'player:answer', good)).ok);
+  assert.ok((await emit(p2, 'player:answer', (good + 1) % shown.options.length)).ok);
   const hs = await revealed;
   assert.equal(hs.reveal.total, 2);
   const lb = nextState(host, (s) => s.phase === 'leaderboard');
   await emit(host, 'host:cmd', { cmd: 'next' });
   assert.equal((await lb).leaderboard[0].name, 'Ola');
+
+  // zdjęcia: tylko z kluczem, tylko prawdziwe obrazki, potem dostępne publicznie
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c40000000049454e44ae426082', 'hex');
+  const up = (body, key = 'testkey', type = 'image/png') => fetch(url + '/api/images', { method: 'POST', headers: { 'x-host-key': key, 'content-type': type }, body });
+  assert.equal((await up(png, 'zly')).status, 401);
+  assert.equal((await up(Buffer.from('<svg onload=alert(1)>'), 'testkey', 'image/svg+xml')).status, 400);
+  assert.equal((await up(Buffer.from('to nie obrazek'))).status, 400);
+  const img = await (await up(png)).json();
+  assert.match(img.name, /^[a-f0-9]{16}\.png$/);
+  const got = await fetch(url + '/images/' + img.name);
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get('content-type'), 'image/png');
+  assert.equal((await fetch(url + '/images/..%2Fcontent.json')).status, 404);
+  const withImg = structuredClone(content);
+  withImg.quizzes[0].questions[0].image = img.name;
+  withImg.quizzes[0].questions[1].image = '../content.json';
+  const put = await fetch(url + '/api/content', { method: 'PUT', headers: { 'x-host-key': 'testkey', 'content-type': 'application/json' }, body: JSON.stringify(withImg) });
+  assert.equal(put.status, 200);
+  const saved = await (await fetch(url + '/api/content', { headers: { 'x-host-key': 'testkey' } })).json();
+  assert.equal(saved.quizzes[0].questions[0].image, img.name);
+  assert.equal(saved.quizzes[0].questions[1].image, undefined, 'zła nazwa pliku jest odrzucana');
 
   // ponowne połączenie tym samym id zachowuje punkty
   p1.close();

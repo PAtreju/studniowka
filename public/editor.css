@@ -118,6 +118,10 @@ label.lbl { display: block; font-size: 0.9rem; color: var(--muted); margin: 10px
 .time-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .time-row input { width: 90px; }
 .q-foot { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.img-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+.img-row .thumb { width: 120px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: #000; }
+.img-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* save bar */
 .savebar {

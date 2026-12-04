@@ -6,3 +6,4 @@ test
 .git
 .claude
 *.log
+data/images

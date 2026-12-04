@@ -13,10 +13,15 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST_KEY = process.env.HOST_KEY || crypto.randomBytes(3).toString('hex');
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'content.json');
 const PUBLIC_URL = process.env.PUBLIC_URL || '';
+// zdjęcia do pytań leżą obok content.json (w Dockerze: w tym samym wolumenie)
+const IMAGES_DIR = process.env.IMAGES_DIR || path.join(path.dirname(DATA_FILE), 'images');
+const IMAGE_NAME = /^[a-f0-9]{16}\.(?:jpg|png|gif|webp)$/;
+const MAX_IMAGE = 10 * 1024 * 1024;
 
 // ---------- treści (pytania, klasa) ----------
 
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
+const imageOf = (q) => (typeof q.image === 'string' && IMAGE_NAME.test(q.image) ? { image: q.image } : {});
 const clampInt = (v, min, max, def) => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(Math.max(n, min), max) : def;
@@ -44,7 +49,7 @@ function normalizeContent(raw) {
       if (!Number.isInteger(correct) || correct < 0 || correct >= answers.length) {
         throw new Error(`„${title}”, pytanie ${j + 1}: zaznacz poprawną odpowiedź.`);
       }
-      return { text, answers, correct, time: clampInt(q.time, 5, 120, 20) };
+      return { text, ...imageOf(q), answers, correct, time: clampInt(q.time, 5, 120, 20) };
     });
     return { id: uid(qz.id, title), title, questions };
   });
@@ -56,7 +61,7 @@ function normalizeContent(raw) {
       if (!text) throw new Error(`„${title}”, pytanie ${j + 1}: brak treści.`);
       const options = [...new Set((Array.isArray(q.options) ? q.options : []).map((o) => str(o, 40)).filter(Boolean))];
       if (options.length === 1) throw new Error(`„${title}”, pytanie ${j + 1}: podaj min. 2 opcje albo żadnej (wtedy głosujemy na klasę).`);
-      return { text, options, time: clampInt(q.time, 5, 300, 30) };
+      return { text, ...imageOf(q), options, time: clampInt(q.time, 5, 300, 30) };
     });
     return { id: uid(pl.id, title), title, questions };
   });
@@ -122,7 +127,7 @@ app.use((_req, res, next) => {
   });
   next();
 });
-app.use(['/host', '/editor', '/api/content'], (_req, res, next) => {
+app.use(['/host', '/editor', '/api/content', '/api/images'], (_req, res, next) => {
   res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
   next();
 });
@@ -146,6 +151,8 @@ app.get('/host', page('host'));
 app.get('/editor', page('editor'));
 app.use('/fonts', express.static(path.join(__dirname, 'node_modules', '@fontsource')));
 app.use(express.static(pub, { index: false }));
+// nazwa pliku to skrót treści, więc obrazek pod danym adresem nigdy się nie zmienia
+app.use('/images', express.static(IMAGES_DIR, { index: false, dotfiles: 'deny', immutable: true, maxAge: '365d' }));
 
 const HOST_KEY_BUF = Buffer.from(HOST_KEY);
 const keyOk = (k) => {
@@ -200,6 +207,36 @@ app.put('/api/content', requireKey, (req, res) => {
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
+});
+
+// Typ rozpoznajemy po pierwszych bajtach, nie po nagłówku – bez SVG i innych „obrazków” ze skryptami.
+function imageExt(b) {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (b.length > 6 && /^GIF8[79]a$/.test(b.toString('latin1', 0, 6))) return 'gif';
+  if (b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+
+app.post('/api/images', requireKey, express.raw({ type: () => true, limit: MAX_IMAGE }), (req, res) => {
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  const ext = imageExt(buf);
+  if (!ext) return res.status(400).json({ error: 'To nie jest zdjęcie (JPG, PNG, GIF lub WebP).' });
+  const name = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16) + '.' + ext;
+  try {
+    fs.mkdirSync(IMAGES_DIR, { recursive: true });
+    const file = path.join(IMAGES_DIR, name);
+    if (!fs.existsSync(file)) {
+      fs.writeFileSync(file + '.tmp', buf);
+      fs.renameSync(file + '.tmp', file);
+    }
+    res.json({ ok: true, name });
+  } catch (e) {
+    res.status(500).json({ error: 'Nie udało się zapisać zdjęcia.' });
+  }
+});
+app.use('/api/images', (err, _req, res, _next) => {
+  res.status(err.status === 413 ? 413 : 400).json({ error: err.status === 413 ? 'Zdjęcie jest za duże (max 10 MB).' : 'Nie udało się wysłać zdjęcia.' });
 });
 
 // ---------- gra + Socket.IO ----------

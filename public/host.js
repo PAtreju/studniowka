@@ -205,6 +205,10 @@ function qHeader(s) {
   </div>`;
 }
 
+function qImage(q, size = '') {
+  return q.image ? `<div class="q-img ${size}"><img src="/images/${esc(q.image)}" alt="" /></div>` : '';
+}
+
 function renderQuestion(s) {
   const q = s.question;
   let body;
@@ -225,6 +229,7 @@ function renderQuestion(s) {
       <h1 class="q-text">${esc(q.text)}</h1>
       <div class="timer" style="--size:min(16vh,140px)"></div>
     </div>
+    ${qImage(q)}
     ${body}
   </section>`;
 }
@@ -237,6 +242,7 @@ function renderQuizReveal(s) {
   <section class="question">
     ${qHeader(s)}
     <h1 class="q-text">${esc(q.text)}</h1>
+    ${qImage(q, 'small')}
     <div class="options reveal">${q.options
       .map((o, i) => {
         const ok = i === r.correct;

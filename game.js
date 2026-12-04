@@ -12,14 +12,25 @@ const crypto = require('crypto');
 const MAX_NAME = 20;
 const GRACE_MS = 600; // tolerancja opóźnień sieci przy odpowiedzi
 
+// Fisher–Yates; zwraca nową tablicę
+function shuffle(arr, random = Math.random) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 function quizPoints(elapsedMs, limitMs) {
   const frac = Math.min(Math.max(elapsedMs / limitMs, 0), 1);
   return Math.round(1000 - 500 * frac); // 1000 za błyskawiczną, 500 na ostatnią chwilę
 }
 
 class Game {
-  constructor({ getContent, onUpdate = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  constructor({ getContent, onUpdate = () => {}, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, shuffle: mix = shuffle }) {
     this.getContent = getContent;
+    this.shuffle = mix;
     this.onUpdate = onUpdate;
     this.now = now;
     this.setTimer = setTimer;
@@ -92,15 +103,20 @@ class Game {
     if (!src) throw new Error('Nie znaleziono takiej gry.');
     if (!src.questions.length) throw new Error('Ta gra nie ma pytań.');
     this.stopTimer();
-    // kopia – edycja w trakcie gry nie psuje rozgrywki
+    // kopia – edycja w trakcie gry nie psuje rozgrywki; przy każdym starcie losujemy
+    // kolejność pytań i odpowiedzi (lista klasy zostaje w swojej kolejności, łatwiej znaleźć osobę)
+    const image = (q) => (q.image ? { image: q.image } : {});
     this.set = {
       id: src.id,
       title: src.title,
-      questions: src.questions.map((q) =>
-        type === 'quiz'
-          ? { text: q.text, options: [...q.answers], correct: q.correct, time: q.time }
-          : { text: q.text, options: q.options && q.options.length >= 2 ? [...q.options] : [...content.classList], time: q.time }
-      ),
+      questions: this.shuffle(src.questions).map((q) => {
+        if (type === 'quiz') {
+          const order = this.shuffle(q.answers.map((_, i) => i));
+          return { text: q.text, ...image(q), options: order.map((i) => q.answers[i]), correct: order.indexOf(q.correct), time: q.time };
+        }
+        const own = q.options && q.options.length >= 2;
+        return { text: q.text, ...image(q), options: own ? this.shuffle(q.options) : [...content.classList], time: q.time };
+      }),
     };
     if (type === 'poll' && this.set.questions.some((q) => q.options.length < 2)) {
       throw new Error('Lista klasy jest pusta – uzupełnij ją w edytorze.');
@@ -254,6 +270,7 @@ class Game {
       index: this.qIndex,
       total: this.set.questions.length,
       text: q.text,
+      image: q.image || null,
       options: q.options,
       time: q.time,
       endsAt: this.endsAt,
@@ -317,4 +334,4 @@ class Game {
   }
 }
 
-module.exports = { Game, quizPoints };
+module.exports = { Game, quizPoints, shuffle };

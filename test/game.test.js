@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { Game, quizPoints } = require('../game');
+const { Game, quizPoints, shuffle } = require('../game');
 
 const content = {
   classList: ['Ania', 'Bartek', 'Kasia'],
@@ -17,7 +17,7 @@ const content = {
 
 function make() {
   let t = 1000;
-  const g = new Game({ getContent: () => content, now: () => t, setTimer: () => 1, clearTimer: () => {} });
+  const g = new Game({ getContent: () => content, now: () => t, setTimer: () => 1, clearTimer: () => {}, shuffle: (a) => [...a] });
   return { g, tick: (ms) => (t += ms) };
 }
 
@@ -115,4 +115,40 @@ test('spóźniona odpowiedź jest odrzucana', () => {
   g.next();
   tick(11000);
   assert.equal(g.answer(a.id, 1).ok, false);
+});
+
+test('przy starcie losuje kolejność pytań i odpowiedzi, poprawna odpowiedź idzie za tekstem', () => {
+  const reverse = (a) => [...a].reverse();
+  const g = new Game({ getContent: () => content, setTimer: () => 1, clearTimer: () => {}, shuffle: reverse });
+  g.select('quiz', 'q');
+  assert.deepEqual(g.set.questions.map((q) => q.text), ['2+2?', '1+1?']);
+  const q = g.set.questions[1];
+  assert.deepEqual(q.options, ['3', '2', '1']);
+  assert.equal(q.options[q.correct], '2');
+  assert.deepEqual(g.set.questions[0].options, ['5', '4']);
+  assert.equal(g.set.questions[0].options[g.set.questions[0].correct], '4');
+  g.select('poll', 'p');
+  assert.deepEqual(g.set.questions.map((x) => x.text), ['Co?', 'Kto?']);
+  assert.deepEqual(g.set.questions[0].options, ['Y', 'X'], 'własne opcje są tasowane');
+  assert.deepEqual(g.set.questions[1].options, ['Ania', 'Bartek', 'Kasia'], 'lista klasy zostaje w kolejności');
+  assert.deepEqual(content.quizzes[0].questions[0].answers, ['1', '2', '3'], 'treści w edytorze bez zmian');
+});
+
+test('shuffle: permutacja bez gubienia elementów', () => {
+  const a = [1, 2, 3, 4, 5, 6];
+  const b = shuffle(a);
+  assert.deepEqual([...b].sort(), a);
+  assert.deepEqual(a, [1, 2, 3, 4, 5, 6]);
+});
+
+test('zdjęcie pytania trafia do widoku pytania', () => {
+  const c = { classList: [], polls: [], quizzes: [{ id: 'i', title: 'I', questions: [
+    { text: 'Kto to?', image: '0123456789abcdef.jpg', answers: ['A', 'B'], correct: 0, time: 10 },
+  ] }] };
+  const g = new Game({ getContent: () => c, setTimer: () => 1, clearTimer: () => {} });
+  const p = g.addPlayer('A').player;
+  g.select('quiz', 'i');
+  g.next();
+  assert.equal(g.playerView(p.id).question.image, '0123456789abcdef.jpg');
+  assert.equal(g.hostView().question.image, '0123456789abcdef.jpg');
 });

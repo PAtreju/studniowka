@@ -129,7 +129,8 @@ function qTop(s) {
     <span class="muted">Pytanie ${s.question.index + 1} z ${s.question.total}</span>
     <div class="timer" style="--size:54px"></div>
   </div>
-  <h2 class="qtext">${esc(s.question.text)}</h2>`;
+  <h2 class="qtext">${esc(s.question.text)}</h2>
+  ${s.question.image ? `<img class="qimg" src="/images/${esc(s.question.image)}" alt="" />` : ''}`;
 }
 
 function renderQuiz(s) {
